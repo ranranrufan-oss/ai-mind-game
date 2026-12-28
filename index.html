@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AI心理戦：あなたは機械の裏をかけるか？</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0; padding: 16px;
+    background-color: #0d1117; color: #f0f6fc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; min-height: 100vh;
+  }
+  .container { width: 100%; max-width: 420px; text-align: center; }
+  h1 { font-size: 1.3rem; margin: 10px 0 6px; color: #58a6ff; }
+  p.desc { font-size: 0.85rem; color: #8b949e; margin: 0 0 16px; line-height: 1.4; }
+  .status-box {
+    background: #161b22; border: 1px solid #30363d; border-radius: 12px;
+    padding: 14px; margin-bottom: 16px;
+  }
+  .round-info { font-size: 0.9rem; color: #8b949e; margin-bottom: 8px; }
+  .score-board { display: flex; justify-content: space-around; font-size: 1.2rem; font-weight: bold; }
+  .human-score { color: #3fb950; }
+  .ai-score { color: #f85149; }
+  .message {
+    min-height: 48px; display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; font-weight: bold; margin: 12px 0; padding: 8px;
+    background: #21262d; border-radius: 8px; color: #e6edf3;
+  }
+  .btn-group { display: flex; gap: 12px; margin-bottom: 16px; }
+  button.choice-btn {
+    flex: 1; padding: 28px 0; font-size: 1.5rem; font-weight: bold;
+    border: none; border-radius: 14px; cursor: pointer; transition: transform 0.08s;
+    color: #fff;
+  }
+  button.choice-btn:active { transform: scale(0.95); }
+  #btn-left { background: linear-gradient(135deg, #1f6feb, #388bfd); box-shadow: 0 4px 12px rgba(31,111,235,0.4); }
+  #btn-right { background: linear-gradient(135deg, #da3633, #f85149); box-shadow: 0 4px 12px rgba(218,54,51,0.4); }
+  .history { font-size: 0.8rem; color: #8b949e; word-break: break-all; min-height: 20px; margin-bottom: 16px; }
+  
+  #result-area { display: none; background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .rank-title { font-size: 1.4rem; font-weight: bold; color: #d2a8ff; margin: 8px 0; }
+  .rank-comment { font-size: 0.9rem; color: #c9d1d9; margin-bottom: 18px; line-height: 1.5; }
+  .action-btn {
+    display: block; width: 100%; padding: 14px; margin-bottom: 10px;
+    font-size: 1rem; font-weight: bold; border: none; border-radius: 10px; cursor: pointer;
+  }
+  .share-btn { background: #1d9bf0; color: #fff; }
+  .retry-btn { background: #238636; color: #fff; }
+
+  .ad-space {
+    width: 100%; min-height: 60px; margin-top: auto; padding: 10px;
+    border: 1px dashed #30363d; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; color: #484f58;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🤖 AI心理戦テスト</h1>
+  <p class="desc">「左」か「右」を20回押してください。<br>AIがあなたのクセを学習し、次の手を予測します。</p>
+
+  <div class="status-box">
+    <div class="round-info">残り回数: <span id="remain">20</span> 回</div>
+    <div class="score-board">
+      <div class="human-score">あなた: <span id="p-score">0</span>勝</div>
+      <div class="ai-score">AI予測: <span id="a-score">0</span>勝</div>
+    </div>
+  </div>
+
+  <div id="game-area">
+    <div class="message" id="msg">直感で「左」か「右」を押せ！</div>
+    <div class="btn-group">
+      <button class="choice-btn" id="btn-left" onclick="play('L')">◀ 左</button>
+      <button class="choice-btn" id="btn-right" onclick="play('R')">右 ▶</button>
+    </div>
+    <div class="history" id="history">履歴: なし</div>
+  </div>
+
+  <div id="result-area">
+    <div>20回の心理戦の結果…</div>
+    <div class="rank-title" id="rank-title"></div>
+    <div class="rank-comment" id="rank-comment"></div>
+    <button class="action-btn share-btn" onclick="shareX()">𝕏 (Twitter) で結果をシェア</button>
+    <button class="action-btn retry-btn" onclick="resetGame()">もう1回AIに挑む</button>
+  </div>
+
+  <!-- ここに忍者AdMaxなどの広告コードを貼り付けます -->
+  <div class="ad-space">
+    広告スペース（あとで広告タグに差し替え）
+  </div>
+</div>
+
+<script>
+  const MAX_ROUNDS = 20;
+  let round = 0;
+  let playerScore = 0;
+  let aiScore = 0;
+  let history = [];
+  let memory = {};
+
+  function predictNext() {
+    if (history.length === 0) return Math.random() < 0.5 ? 'L' : 'R';
+    
+    for (let len = Math.min(3, history.length); len >= 1; len--) {
+      const pattern = history.slice(-len).join('');
+      if (memory[pattern]) {
+        const countL = memory[pattern].L || 0;
+        const countR = memory[pattern].R || 0;
+        if (countL > countR) return 'L';
+        if (countR > countL) return 'R';
+      }
+    }
+    return history[history.length - 1] === 'L' ? 'R' : 'L';
+  }
+
+  function learnPattern(choice) {
+    for (let len = 1; len <= Math.min(3, history.length); len++) {
+      const pattern = history.slice(-len).join('');
+      if (!memory[pattern]) memory[pattern] = { L: 0, R: 0 };
+      memory[pattern][choice]++;
+    }
+  }
+
+  function play(playerChoice) {
+    if (round >= MAX_ROUNDS) return;
+
+    const aiPrediction = predictNext();
+    learnPattern(playerChoice);
+    history.push(playerChoice);
+    round++;
+
+    const msgEl = document.getElementById('msg');
+    const aText = aiPrediction === 'L' ? '左' : '右';
+
+    if (playerChoice === aiPrediction) {
+      aiScore++;
+      msgEl.innerHTML = `AIの勝ち！ 予測「${aText}」が的中！`;
+      msgEl.style.color = '#f85149';
+    } else {
+      playerScore++;
+      msgEl.innerHTML = `あなたの勝ち！ AIの予測「${aText}」を裏切った！`;
+      msgEl.style.color = '#3fb950';
+    }
+
+    document.getElementById('remain').textContent = MAX_ROUNDS - round;
+    document.getElementById('p-score').textContent = playerScore;
+    document.getElementById('a-score').textContent = aiScore;
+    document.getElementById('history').textContent = '履歴: ' + history.map(h => h === 'L' ? '左' : '右').join('・');
+
+    if (round === MAX_ROUNDS) {
+      showResult();
+    }
+  }
+
+  function showResult() {
+    document.getElementById('game-area').style.display = 'none';
+    document.getElementById('result-area').style.display = 'block';
+
+    const titleEl = document.getElementById('rank-title');
+    const commentEl = document.getElementById('rank-comment');
+
+    if (playerScore >= 14) {
+      titleEl.textContent = '👑 称号：完全なるカオス（人間超越）';
+      commentEl.textContent = `AIに${playerScore}勝！あなたの思考は機械には一切読めません。サイコロレベルの予測不能さです。`;
+    } else if (playerScore >= 11) {
+      titleEl.textContent = '🧠 称号：心理戦の達人';
+      commentEl.textContent = `AIに${playerScore}勝！自分のクセを客観的にコントロールできています。`;
+    } else if (playerScore === 10) {
+      titleEl.textContent = '⚖️ 称号：AIと互角の頭脳';
+      commentEl.textContent = `10勝10敗の引き分け！AIの学習スピードとあなたの直感が完全にぶつかり合いました。`;
+    } else if (playerScore >= 7) {
+      titleEl.textContent = '🤖 称号：AIの掌の上';
+      commentEl.textContent = `AIに${aiScore}敗…「さっき左を押したから次は右」という人間の無意識なクセを見抜かれています。`;
+    } else {
+      titleEl.textContent = '💻 称号：行動パターン丸裸';
+      commentEl.textContent = `AIに${aiScore}敗！あなたの脳内アルゴリズムは完全に解析されました。`;
+    }
+  }
+
+  function shareX() {
+    const rank = document.getElementById('rank-title').textContent;
+    const text = `【AI心理戦テスト】\n結果は「${playerScore}勝 ${aiScore}敗」でした！\n${rank}\n\nあなたはAIの予測の裏をかける？\n`;
+    const url = window.location.href;
+    window.open(`https://x.com{encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
+  }
+
+  function resetGame() {
+    round = 0;
+    playerScore = 0;
+    aiScore = 0;
+    history = [];
+    memory = {};
+    document.getElementById('remain').textContent = MAX_ROUNDS;
+    document.getElementById('p-score').textContent = '0';
+    document.getElementById('a-score').textContent = '0';
+    document.getElementById('history').textContent = '履歴: なし';
+    document.getElementById('msg').textContent = '直感で「左」か「右」を押せ！';
+    document.getElementById('msg').style.color = '#e6edf3';
+    document.getElementById('game-area').style.display = 'block';
+    document.getElementById('result-area').style.display = 'none';
+  }
+</script>
+</body>
+</html>
